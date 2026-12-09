@@ -76,7 +76,7 @@ try {
             $listaCodigos[] = $x;
         }
     }
-    $union = kt_unir_pdfs_minimo($rutas, $listaCodigos, $outputPath);
+    $union = kt_unir_pdfs_minimo($rutas, $listaCodigos, $outputPath, $clientCode);
     $pageCount = $union['paginas'];
     $omitidos = count($union['omitidos']) + (count($documents) - count($rutas));
 

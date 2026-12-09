@@ -89,30 +89,63 @@ function kt_unir_pdfs(array $rutas, string $salida): array
  *
  * @return array<int, array{terms:string[], escaneada:bool}>  hoja (desde 1) => datos
  */
-function kt_codigos_por_hoja(string $pdf, array $codigos): array
+function kt_codigos_por_hoja(string $pdf, array $codigos, ?string $clientCode = null): array
 {
     require_once __DIR__ . '/pdf_extractor.php';
     require_once __DIR__ . '/ocr_highlight.php';
-    $bin = function_exists('find_pdftotext') ? find_pdftotext() : null;
-    if (!$bin) {
-        return [];
+    require_once __DIR__ . '/cache_manager.php';
+    // Palabras de cada hoja. pdftotext es lo que más tarda: se guarda por PDF (clave = ruta +
+    // tamaño + fecha, así un PDF cambiado se lee de nuevo) y solo se usa con el cliente conocido.
+    $hojas = null;
+    $claveCache = null;
+    if ($clientCode !== null && class_exists('CacheManager')) {
+        $claveCache = 'unir_v1_' . md5((realpath($pdf) ?: $pdf) . '|' . (int) @filesize($pdf) . '|' . (int) @filemtime($pdf));
+        try {
+            $c = CacheManager::get($clientCode, $claveCache);
+            if (is_array($c) && isset($c['hojas']) && is_array($c['hojas'])) {
+                $hojas = $c['hojas'];
+            }
+        } catch (\Throwable $e) {
+            $hojas = null;
+        }
     }
-    $html = (string) @shell_exec(escapeshellarg($bin) . ' -bbox ' . escapeshellarg($pdf) . ' - 2>/dev/null');
-    if ($html === '' || !preg_match_all('/<page [^>]*>(.*?)<\/page>/s', $html, $paginas)) {
-        return [];
-    }
-    $res = [];
-    foreach ($paginas[1] as $i => $contenido) {
-        $palabras = [];
-        $letras = 0;
-        if (preg_match_all('/<word [^>]*>([^<]*)<\/word>/', $contenido, $m)) {
-            foreach ($m[1] as $w) {
-                $t = trim(html_entity_decode($w, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-                if ($t !== '') {
-                    $palabras[] = ['text' => $t, 'x' => 0, 'y' => 0, 'w' => 0, 'h' => 0];
-                    $letras += mb_strlen($t, 'UTF-8');
+    if ($hojas === null) {
+        $bin = function_exists('find_pdftotext') ? find_pdftotext() : null;
+        if (!$bin) {
+            return [];
+        }
+        $html = (string) @shell_exec(escapeshellarg($bin) . ' -bbox ' . escapeshellarg($pdf) . ' - 2>/dev/null');
+        if ($html === '' || !preg_match_all('/<page [^>]*>(.*?)<\/page>/s', $html, $paginas)) {
+            return [];
+        }
+        $hojas = [];
+        foreach ($paginas[1] as $contenido) {
+            $textos = [];
+            if (preg_match_all('/<word [^>]*>([^<]*)<\/word>/', $contenido, $m)) {
+                foreach ($m[1] as $w) {
+                    $t = trim(html_entity_decode($w, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                    if ($t !== '') {
+                        $textos[] = $t;
+                    }
                 }
             }
+            $hojas[] = $textos;
+        }
+        if ($claveCache !== null) {
+            try {
+                CacheManager::set($clientCode, $claveCache, ['hojas' => $hojas], 86400);
+            } catch (\Throwable $e) {
+                // sin caché sigue funcionando
+            }
+        }
+    }
+    $res = [];
+    foreach ($hojas as $i => $textos) {
+        $palabras = [];
+        $letras = 0;
+        foreach ($textos as $t) {
+            $palabras[] = ['text' => $t, 'x' => 0, 'y' => 0, 'w' => 0, 'h' => 0];
+            $letras += mb_strlen($t, 'UTF-8');
         }
         $escaneada = $letras < OCR_HL_MIN_TEXT_CHARS;
         $terms = [];
@@ -137,7 +170,7 @@ function kt_codigos_por_hoja(string $pdf, array $codigos): array
  *
  * @return array{paginas:int, omitidos:string[], originales:int, sin_cubrir:string[]}
  */
-function kt_unir_pdfs_minimo(array $rutas, array $codigos, string $salida): array
+function kt_unir_pdfs_minimo(array $rutas, array $codigos, string $salida, ?string $clientCode = null): array
 {
     $codigos = array_values(array_unique(array_filter(array_map('trim', $codigos), 'strlen')));
     $completo = static function () use ($rutas, $salida) {
@@ -155,7 +188,7 @@ function kt_unir_pdfs_minimo(array $rutas, array $codigos, string $salida): arra
     $omitidos = [];
     $originales = 0;
     foreach ($rutas as $f => $ruta) {
-        $info = kt_codigos_por_hoja($ruta, $codigos);
+        $info = kt_codigos_por_hoja($ruta, $codigos, $clientCode);
         if (!$info) {
             $omitidos[] = $ruta;
             continue;

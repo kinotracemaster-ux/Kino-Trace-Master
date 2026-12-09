@@ -55,6 +55,13 @@ $txt = (string) shell_exec('pdftotext ' . escapeshellarg($min) . ' - 2>/dev/null
 $ok(substr_count($txt, 'BL-77') === 1, 'BL-77 aparece una sola vez (no se repite)');
 $ok(strpos($txt, '9001') !== false && strpos($txt, '1523') !== false, 'conserva las hojas con 1523 y 9001');
 
-array_map('unlink', glob($tmp . '/*'));
-rmdir($tmp);
+// 4) Letra final sin -N ("1523H" → 1523) y misma salida con caché (2.ª pasada)
+if (!defined('CLIENTS_DIR')) { define('CLIENTS_DIR', $tmp . '/clients'); }
+@mkdir(CLIENTS_DIR . '/kt_test_unir', 0775, true);
+foreach ([1, 2] as $pasada) {
+    $r = kt_unir_pdfs_minimo([$p1, $p2], ['1523H', '9001-B'], $min, 'kt_test_unir');
+    $ok($r['paginas'] === 2 && $r['sin_cubrir'] === [], "1523H y 9001-B salen con 1523 y 9001, una hoja cada uno (pasada $pasada)");
+}
+
+shell_exec('rm -rf ' . escapeshellarg($tmp));
 exit($fallos ? 1 : 0);
