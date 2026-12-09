@@ -4,6 +4,12 @@ php_value memory_limit 1024M
 php_value max_execution_time 600
 php_value max_input_time 600
 
+# La API externa (api_externa.php) recibe la clave en "Authorization: Bearer ...":
+# Apache no pasa esa cabecera a PHP por defecto, esto la deja en HTTP_AUTHORIZATION
+<IfModule mod_setenvif.c>
+    SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
 # Sin listado de carpetas: antes /clients/ podía mostrar los códigos de todos los clientes
 # y la lista de sus PDFs
 Options -Indexes

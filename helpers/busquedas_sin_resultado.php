@@ -8,7 +8,7 @@
  * rescatar, y armar la lista de pruebas de calidad con búsquedas REALES.
  *
  * Qué se guarda: el código tal como se escribió (máx. 60 caracteres), de dónde vino
- * (interno / publico / voraz), cuántas veces y cuándo. Nada de quién buscó ni su IP.
+ * (interno / publico / voraz / api), cuántas veces y cuándo. Nada de quién buscó ni su IP.
  * Vive en la base de cada cliente (tabla busquedas_sin_resultado, migración 3), así que
  * un cliente nunca ve ni mezcla lo de otro y sale en sus respaldos.
  *
@@ -20,7 +20,7 @@
 
 const KT_BSR_MAX_FILAS = 2000;
 const KT_BSR_DIAS = 90;
-const KT_BSR_ORIGENES = ['interno', 'publico', 'voraz'];
+const KT_BSR_ORIGENES = ['interno', 'publico', 'voraz', 'api'];
 
 /**
  * Anota que $codigo se buscó y no dio resultados.
