@@ -754,7 +754,7 @@ $docIdForOcr = $documentId; // For OCR fallback
         // Solo se usa si no se encontró ni el código exacto ni su base con la letra.
         // Misma regla que ocr_hl_base_digitos() (servidor/OCR).
         function ktBaseDigitos(term) {
-            const base = ktBaseSinSufijo(term);
+            const base = ktBaseSinSufijo(term) || String(term).trim();
             const m = base && base.match(/^(\d{3,})\s*-?\s*[A-Za-z]{1,3}$/);
             return m ? m[1] : null;
         }

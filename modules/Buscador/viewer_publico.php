@@ -568,7 +568,7 @@ if (!empty($searchTerm)) {
         // ("Ref: 1523.////"); la letra final es del inventario. Solo si no está ni
         // el código ni su base con la letra. Misma regla que ocr_hl_base_digitos().
         function baseDigitos(term) {
-            const base = baseSinSufijo(term);
+            const base = baseSinSufijo(term) || String(term).trim();
             const m = base && base.match(/^(\d{3,})\s*-?\s*[A-Za-z]{1,3}$/);
             return m ? m[1] : null;
         }

@@ -282,8 +282,9 @@ function ocr_hl_base_sin_sufijo(string $term): ?string
  */
 function ocr_hl_base_digitos(string $term): ?string
 {
-    $base = ocr_hl_base_sin_sufijo($term);
-    if ($base !== null && preg_match('/^(\d{3,})\s*-?\s*[A-Za-z]{1,3}$/', $base, $m)) {
+    // Con "-N" ("1523H-1") se parte de su base; sin él ("2195-B", "1955BG") del término mismo
+    $base = ocr_hl_base_sin_sufijo($term) ?? trim($term);
+    if (preg_match('/^(\d{3,})\s*-?\s*[A-Za-z]{1,3}$/', $base, $m)) {
         return $m[1];
     }
     return null;
