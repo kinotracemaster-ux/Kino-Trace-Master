@@ -147,7 +147,20 @@ try {
                 PRIMARY KEY (codigo, funcion)
             )');
         },
-        // 3 => function (PDO $centralDb): void { ... },
+        // 3 — Claves de la API externa servidor-a-servidor (helpers/api_externa.php).
+        // Solo se guarda el hash (sha256) de la clave, nunca la clave.
+        3 => function (PDO $centralDb): void {
+            $centralDb->exec('CREATE TABLE IF NOT EXISTS api_claves (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                client_code TEXT NOT NULL,
+                hash TEXT NOT NULL UNIQUE,
+                etiqueta TEXT NOT NULL DEFAULT \'\',
+                creada TEXT NOT NULL DEFAULT (datetime(\'now\')),
+                ultimo_uso TEXT,
+                activa INTEGER NOT NULL DEFAULT 1
+            )');
+            $centralDb->exec('CREATE INDEX IF NOT EXISTS idx_api_claves_cliente ON api_claves (client_code)');
+        },
     ];
     $centralVersion = (int) $centralDb->query('PRAGMA user_version')->fetchColumn();
     if ($centralVersion < max(array_keys($centralMigrations))) {

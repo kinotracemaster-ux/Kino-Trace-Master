@@ -21,7 +21,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: pdo, pdo_sqlite, zip, mbstring
+          extensions: pdo, pdo_sqlite, zip, mbstring, curl
           coverage: none
 
       - name: Instalar PHPUnit (solo en el chequeo, vendor/ de producción no cambia)
@@ -41,3 +41,6 @@ jobs:
 
       - name: PDF unificado voraz conserva todas las hojas
         run: php tests/resaltado/chequeo_unir_pdfs.php
+
+      - name: API externa (claves, aislamiento, voraz, unificado, límites)
+        run: php tests/api/chequeo_api_externa.php

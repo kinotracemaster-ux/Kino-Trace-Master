@@ -17,6 +17,7 @@ require_once __DIR__ . '/../helpers/tenant.php';
 require_once __DIR__ . '/../helpers/subdomain.php';
 require_once __DIR__ . '/../helpers/mailer.php';
 require_once __DIR__ . '/../helpers/alta_cliente.php';
+require_once __DIR__ . '/../helpers/api_externa.php';
 
 // Block admin access from client subdomains
 $sub = getSubdomain();
@@ -38,6 +39,7 @@ if (empty($_SESSION['is_admin'])) {
 
 $message = '';
 $error = '';
+$apiClaveNueva = null; // clave de API recién creada: se muestra UNA vez
 
 // AJAX: devolver datos de página pública en JSON
 if (isset($_GET['get_public_page'])) {
@@ -595,6 +597,24 @@ try {
                     ? 'apagadas ' . implode(', ', array_map(fn($f) => KT_FUNCIONES[$f]['nombre'], $apagadas)) . '.'
                     : 'todas activas.');
             }
+        }
+
+        // API EXTERNA: crear / revocar claves (helpers/api_externa.php)
+        elseif ($action === 'api_crear_clave') {
+            $code = sanitize_code($_POST['api_code'] ?? '');
+            $st = $centralDb->prepare('SELECT COUNT(*) FROM control_clientes WHERE codigo = ?');
+            $st->execute([$code]);
+            if ($code === '' || $code === 'admin' || !$st->fetchColumn()) {
+                $error = 'Cliente no válido para crear la clave.';
+            } else {
+                $apiClaveNueva = ['codigo' => $code, 'clave' => kt_api_crear_clave($centralDb, $code, (string) ($_POST['api_etiqueta'] ?? ''))];
+                $message = "✅ Clave de API creada para '{$code}'.";
+            }
+        } elseif ($action === 'api_revocar_clave') {
+            $code = sanitize_code($_POST['api_code'] ?? '');
+            $message = kt_api_revocar_clave($centralDb, (int) ($_POST['api_id'] ?? 0), $code)
+                ? "✅ Clave de API revocada para '{$code}'."
+                : 'Esa clave no existe o ya estaba revocada.';
         }
 
         // VERIFICAR QUE UN CLIENTE FUNCIONE
@@ -1210,6 +1230,24 @@ foreach ($clients as $cli) {
                     </div>
                 <?php endif; ?>
             <?php endif; ?>
+            <?php if ($apiClaveNueva): ?>
+                <div class="alert alert-success" role="status">
+                    <strong>Clave de API de '<?= htmlspecialchars($apiClaveNueva['codigo']) ?>'. Cópiela ahora: no se vuelve a mostrar.</strong>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;margin-top:0.5rem;">
+                        <input type="text" id="apiClaveNueva" readonly aria-label="Clave de API nueva" value="<?= htmlspecialchars($apiClaveNueva['clave']) ?>"
+                            style="flex:1 1 260px;min-height:44px;font-family:monospace;font-size:16px;padding:0 0.5rem;" onclick="this.select()">
+                        <button type="button" class="btn btn-secondary" style="min-height:44px;" onclick="copiarClaveApi(this)">Copiar</button>
+                    </div>
+                </div>
+                <script>
+                    function copiarClaveApi(btn) {
+                        var i = document.getElementById('apiClaveNueva');
+                        i.select();
+                        (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(function () { document.execCommand('copy'); });
+                        btn.textContent = 'Copiada';
+                    }
+                </script>
+            <?php endif; ?>
             <?php if ($error): ?>
                 <div class="alert alert-error"><?= htmlspecialchars($error) ?></div>
             <?php endif; ?>
@@ -1355,6 +1393,36 @@ foreach ($clients as $cli) {
                                         </label>
                                     <?php endforeach; ?>
                                     <button type="submit" class="btn btn-secondary btn-xs" style="margin-top:0.3rem;">Guardar funciones</button>
+                                </form>
+                            </details>
+                            <?php $apiKs = kt_api_listar_claves($centralDb, $cli['codigo']); $apiAct = count(array_filter($apiKs, fn($k) => $k['activa'])); ?>
+                            <details style="margin-top:0.5rem;">
+                                <summary class="client-meta" style="cursor:pointer;min-height:44px;display:flex;align-items:center;">🔑 API: <?= $apiAct ?> clave(s) activa(s)</summary>
+                                <?php foreach ($apiKs as $k): ?>
+                                    <div class="client-meta" style="display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center;margin:0.3rem 0;">
+                                        <span style="flex:1 1 200px;<?= $k['activa'] ? '' : 'text-decoration:line-through;' ?>">
+                                            <?= htmlspecialchars($k['etiqueta'] !== '' ? $k['etiqueta'] : '(sin etiqueta)') ?>
+                                            · creada <?= htmlspecialchars(substr($k['creada'], 0, 10)) ?>
+                                            · último uso <?= htmlspecialchars($k['ultimo_uso'] ? substr($k['ultimo_uso'], 0, 16) : 'nunca') ?>
+                                            <?= $k['activa'] ? '' : '· revocada' ?>
+                                        </span>
+                                        <?php if ($k['activa']): ?>
+                                            <form method="post" data-sin-ajax="1" onsubmit="return confirm('¿Revocar esta clave? La otra aplicación dejará de funcionar con ella.');">
+                                                <input type="hidden" name="action" value="api_revocar_clave">
+                                                <input type="hidden" name="api_code" value="<?= htmlspecialchars($cli['codigo']) ?>">
+                                                <input type="hidden" name="api_id" value="<?= (int) $k['id'] ?>">
+                                                <button type="submit" class="btn btn-danger btn-xs" style="min-height:44px;">Revocar</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                                <form method="post" data-sin-ajax="1" style="margin-top:0.4rem;display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center;">
+                                    <input type="hidden" name="action" value="api_crear_clave">
+                                    <input type="hidden" name="api_code" value="<?= htmlspecialchars($cli['codigo']) ?>">
+                                    <label for="apiEt_<?= htmlspecialchars($cli['codigo']) ?>" class="client-meta">Etiqueta</label>
+                                    <input type="text" id="apiEt_<?= htmlspecialchars($cli['codigo']) ?>" name="api_etiqueta" maxlength="80" placeholder="p. ej. Visor Kino"
+                                        style="flex:1 1 160px;min-height:44px;font-size:16px;padding:0 0.5rem;">
+                                    <button type="submit" class="btn btn-secondary btn-xs" style="min-height:44px;">Crear clave</button>
                                 </form>
                             </details>
                         <?php endif; ?>
@@ -2271,6 +2339,8 @@ foreach ($clients as $cli) {
             document.querySelectorAll('form[method="post"]').forEach(form => {
                 // Ignorar formularios que ya tienen manejo AJAX propio
                 if (form.id === 'batchZipForm') return;
+                // La clave de la API se muestra una sola vez en la página que responde: envío normal
+                if (form.dataset.sinAjax) return;
 
                 form.addEventListener('submit', async (e) => {
                     const formData = new FormData(form);
